@@ -1,0 +1,40 @@
+# Local taxpayer data and generated filing drafts
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+*.tsv
+*.pdf
+*发票*
+*申报*
+*报表*
+*回执*
+
+# Python/runtime artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+
+# Local secrets and environment
+.env
+.env.*
+*.key
+*.pem
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# Temporary outputs
+tmp/
+temp/
+*.tmp
+*.bak
+*.log
