@@ -1,0 +1,57 @@
+---
+name: e-tax
+description: Assist Chinese small-scale taxpayers, especially individual industrial and commercial households, with electronic tax bureau financial statement drafts and VAT return drafts from local invoice export spreadsheets and tax bureau financial report templates. Use when the user asks to prepare 小规模纳税人申报, 电子税务局财务报表, 增值税申报表, 小企业会计准则月季报, 发票汇总, or quarterly tax filing workbooks. This skill produces reviewable drafts only and must not submit tax returns automatically.
+---
+
+# E-Tax
+
+Create reviewable drafts for Chinese electronic tax bureau filings from local invoice exports and official-style report templates.
+
+## Guardrails
+
+- Treat all outputs as draft calculations for human review. Do not log in, click submit, sign, pay, or otherwise complete tax filings without explicit user action.
+- Verify current tax policy from official tax authority or finance ministry sources before relying on thresholds, form lines, or exemptions.
+- Preserve the source template layout when filling financial statements.
+- Surface assumptions explicitly, especially cash collection, unpaid expenses, opening balances, non-invoice income, income tax, and other receivables/payables.
+
+## Workflow
+
+1. Locate inputs:
+   - Invoice export, usually an `.xlsx` with sheets such as `发票基础信息`.
+   - Financial statement template, usually `财务报表报送与信息采集（小企业会计准则）月季报.xls`.
+2. Inspect invoice fields and report templates before writing.
+3. Confirm period and costs:
+   - Quarter start/end.
+   - Monthly wage expense.
+   - Monthly fixed costs such as fuel.
+4. Generate drafts with `scripts/generate_small_taxpayer_q_report.py`.
+5. Validate:
+   - Financial statements balance.
+   - No Excel formula errors.
+   - VAT draft line recommendations match current policy and taxpayer type.
+6. Report generated files and key assumptions.
+
+## Script
+
+Use the bundled script for the standard quarterly workflow:
+
+```powershell
+python scripts\generate_small_taxpayer_q_report.py `
+  --invoice "全量发票查询导出结果.xlsx" `
+  --template "template\财务报表报送与信息采集（小企业会计准则）月季报.xls" `
+  --period-start 2026-01-01 `
+  --period-end 2026-03-31 `
+  --monthly-wages 38000 `
+  --monthly-fixed-cost 35000 `
+  --output-dir .
+```
+
+The script creates:
+
+- `{period}-financial-report-draft.xls`
+- `{period}-tax-filing-draft.xlsx`
+
+## References
+
+- Read `references/field-mapping.md` when deciding where values go in the financial report template.
+- Read `references/vat-small-taxpayer.md` when preparing the VAT return draft or explaining the VAT line recommendations.
