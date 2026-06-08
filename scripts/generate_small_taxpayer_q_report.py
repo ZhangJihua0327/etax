@@ -52,6 +52,45 @@ def money_sum(rows, key):
     return round(sum(float(r.get(key) or 0) for r in rows), 2)
 
 
+SERVICE_COLUMN = "服务、不动产和无形资产"
+GOODS_LABOR_COLUMN = "货物及劳务"
+
+
+def invoice_search_text(row):
+    keys = [
+        "项目名称", "货物或应税劳务、服务名称", "商品和服务税收分类简称",
+        "税收分类名称", "税收分类编码", "规格型号", "备注",
+    ]
+    return " ".join(str(row.get(k) or "") for k in keys)
+
+
+def classify_vat_column(row, default_column=SERVICE_COLUMN):
+    """Classify small-taxpayer main-form column from invoice text.
+
+    2026 rules use `劳务` narrowly for processing/repair/replacement services;
+    ordinary services and construction services belong in the service-side column.
+    """
+    text = invoice_search_text(row)
+    goods_labor_keywords = ["加工", "修理", "修配", "维修"]
+    service_keywords = [
+        "服务", "建筑", "施工", "工程", "泵送", "租赁", "运输", "装卸",
+        "仓储", "咨询", "技术", "信息", "设计", "安装", "维护", "代理",
+    ]
+    if any(k in text for k in goods_labor_keywords):
+        return GOODS_LABOR_COLUMN
+    if any(k in text for k in service_keywords):
+        return SERVICE_COLUMN
+    return default_column
+
+
+def money_sum_by_vat_column(rows, default_column=SERVICE_COLUMN):
+    totals = {GOODS_LABOR_COLUMN: 0.0, SERVICE_COLUMN: 0.0}
+    for row in rows:
+        column = classify_vat_column(row, default_column)
+        totals[column] += float(row.get("金额") or 0)
+    return {k: round(v, 2) for k, v in totals.items()}
+
+
 def fill_financial_report(template, output, rows, start, end, monthly_wages, monthly_fixed_cost):
     import win32com.client as win32
 
@@ -178,7 +217,7 @@ def fill_financial_report(template, output, rows, start, end, monthly_wages, mon
         excel.Quit()
 
 
-def write_tax_workbook(output, source_invoice, source_template, rows, start, end, monthly_wages, monthly_fixed_cost, levy_rate):
+def write_tax_workbook(output, source_invoice, source_template, rows, start, end, monthly_wages, monthly_fixed_cost, levy_rate, default_vat_column):
     seller_id = next(r["销方识别号"] for r in rows if r.get("销方识别号"))
     seller_name = next(r["销方名称"] for r in rows if r.get("销方名称"))
     revenue = money_sum(rows, "金额")
@@ -190,6 +229,8 @@ def write_tax_workbook(output, source_invoice, source_template, rows, start, end
     operating_cost = wages + fixed_cost
     profit = round(revenue - operating_cost, 2)
     exemption = round(revenue * levy_rate, 2)
+    sales_by_column = money_sum_by_vat_column(rows, default_vat_column)
+    exemption_by_column = {k: round(v * levy_rate, 2) for k, v in sales_by_column.items()}
 
     wb = Workbook()
     ws = wb.active
@@ -206,28 +247,54 @@ def write_tax_workbook(output, source_invoice, source_template, rows, start, end
         ["固定成本", fixed_cost, f"{monthly_fixed_cost:,.2f} 元/月 x {months} 个月"],
         ["营业成本合计", operating_cost, "工资+固定成本"],
         ["净利润/期末现金假设", profit, "收入-工资-固定成本，未考虑其他项目"],
+        [f"增值税主表{GOODS_LABOR_COLUMN}列销售额", sales_by_column[GOODS_LABOR_COLUMN], "按发票项目名称关键词预分类，需人工复核"],
+        [f"增值税主表{SERVICE_COLUMN}列销售额", sales_by_column[SERVICE_COLUMN], "普通服务、建筑服务、租赁、泵送等通常归入此列"],
     ]:
         ws.append(row)
 
     ws = wb.create_sheet("增值税草稿")
-    cumulative = revenue if start.month == 1 else "需按1月1日至所属期末数据计算"
-    cumulative_exemption = exemption if start.month == 1 else "需按本年累计销售额计算"
-    ws.append(["申报表位置", "本期数建议", "本年累计建议", "口径/备注"])
+    current_goods = sales_by_column[GOODS_LABOR_COLUMN]
+    current_service = sales_by_column[SERVICE_COLUMN]
+    current_goods_exemption = exemption_by_column[GOODS_LABOR_COLUMN]
+    current_service_exemption = exemption_by_column[SERVICE_COLUMN]
+    cumulative_goods = current_goods if start.month == 1 else "需按1月1日至所属期末数据计算"
+    cumulative_service = current_service if start.month == 1 else "需按1月1日至所属期末数据计算"
+    cumulative_goods_exemption = current_goods_exemption if start.month == 1 else "需按本年累计销售额计算"
+    cumulative_service_exemption = current_service_exemption if start.month == 1 else "需按本年累计销售额计算"
+    ws.append([
+        "申报表位置",
+        "货物及劳务-本期数",
+        "服务、不动产和无形资产-本期数",
+        "货物及劳务-本年累计",
+        "服务、不动产和无形资产-本年累计",
+        "口径/备注",
+    ])
     for row in [
-        ["标准小规模主表：第9栏 免税销售额（服务、不动产和无形资产列）", revenue, cumulative, "第9栏汇总第10、11、12栏"],
-        ["标准小规模主表：第11栏 未达起征点销售额（服务、不动产和无形资产列）", revenue, cumulative, "适用于个体工商户且季度销售额未达起征点的常见场景"],
-        ["标准小规模主表：第15栏 本期应纳税额", 0, 0, "未达起征点且未放弃免税时"],
-        ["标准小规模主表：第17栏 本期免税额", exemption, cumulative_exemption, "第17栏汇总第18、19栏"],
-        ["标准小规模主表：第19栏 未达起征点免税额", exemption, cumulative_exemption, f"销售额 x {levy_rate:.0%}"],
-        ["标准小规模主表：第20栏 应纳税额合计", 0, 0, "第20栏=第15栏-第16栏"],
-        ["标准小规模主表：第21栏 本期预缴税额", 0, 0, "如有跨区域建筑服务等预缴，按实际预缴额填写"],
-        ["标准小规模主表：第22栏 本期应补（退）税额", 0, 0, "第22栏=第20栏-第21栏"],
-        ["标准小规模主表：第23栏 城市维护建设税", 0, None, "增值税应补税额为0时通常为0"],
-        ["标准小规模主表：第24栏 教育费附加", 0, None, "增值税应补税额为0时通常为0"],
-        ["标准小规模主表：第25栏 地方教育附加", 0, None, "增值税应补税额为0时通常为0"],
-        ["江苏试点提示", None, None, "若电子税务局显示《增值税及附加税费申报表（试行）》，不得直接套用上述栏次，应按试行表和官方填写说明重新映射"],
+        ["标准小规模主表：第9栏 免税销售额", current_goods, current_service, cumulative_goods, cumulative_service, "第9栏汇总第10、11、12栏"],
+        ["标准小规模主表：第11栏 未达起征点销售额", current_goods, current_service, cumulative_goods, cumulative_service, "适用于个体工商户且季度销售额未达起征点的常见场景"],
+        ["标准小规模主表：第15栏 本期应纳税额", 0, 0, 0, 0, "未达起征点且未放弃免税时"],
+        ["标准小规模主表：第17栏 本期免税额", current_goods_exemption, current_service_exemption, cumulative_goods_exemption, cumulative_service_exemption, "第17栏汇总第18、19栏"],
+        ["标准小规模主表：第19栏 未达起征点免税额", current_goods_exemption, current_service_exemption, cumulative_goods_exemption, cumulative_service_exemption, f"销售额 x {levy_rate:.0%}"],
+        ["标准小规模主表：第20栏 应纳税额合计", 0, 0, 0, 0, "第20栏=第15栏-第16栏"],
+        ["标准小规模主表：第21栏 本期预缴税额", 0, 0, 0, 0, "如有跨区域建筑服务等预缴，按实际预缴额填写"],
+        ["标准小规模主表：第22栏 本期应补（退）税额", 0, 0, 0, 0, "第22栏=第20栏-第21栏"],
+        ["标准小规模主表：第23栏 城市维护建设税", 0, 0, None, None, "增值税应补税额为0时通常为0"],
+        ["标准小规模主表：第24栏 教育费附加", 0, 0, None, None, "增值税应补税额为0时通常为0"],
+        ["标准小规模主表：第25栏 地方教育附加", 0, 0, None, None, "增值税应补税额为0时通常为0"],
+        ["江苏试点提示", None, None, None, None, "若电子税务局显示《增值税及附加税费申报表（试行）》，不得直接套用上述栏次，应按试行表和官方填写说明重新映射"],
     ]:
         ws.append(row)
+
+    ws = wb.create_sheet("收入分类复核")
+    ws.append(["开票日期", "数电发票号码", "购买方名称", "项目/分类文本", "金额", "建议主表列", "复核提示"])
+    for r in sorted(rows, key=lambda item: item["_date"]):
+        suggested = classify_vat_column(r, default_vat_column)
+        text = invoice_search_text(r)
+        ws.append([
+            r["_date"].isoformat(), r.get("数电发票号码"), r.get("购买方名称"),
+            text, r.get("金额"), suggested,
+            "电子税务局自动带出不一致时，以业务实质、发票项目和官方口径复核",
+        ])
 
     ws = wb.create_sheet("发票明细")
     ws.append(["开票日期", "数电发票号码", "购买方名称", "金额", "税额", "价税合计", "发票状态", "是否正数发票", "备注"])
@@ -275,6 +342,7 @@ def main():
     parser.add_argument("--monthly-wages", required=True, type=float)
     parser.add_argument("--monthly-fixed-cost", required=True, type=float)
     parser.add_argument("--levy-rate", type=float, default=0.03)
+    parser.add_argument("--default-vat-column", choices=["service", "goods"], default="service")
     parser.add_argument("--output-dir", type=pathlib.Path, default=pathlib.Path("."))
     args = parser.parse_args()
 
@@ -283,8 +351,9 @@ def main():
     label = quarter_label(args.period_start)
     financial = args.output_dir / f"{label}-financial-report-draft.xls"
     tax = args.output_dir / f"{label}-tax-filing-draft.xlsx"
+    default_vat_column = SERVICE_COLUMN if args.default_vat_column == "service" else GOODS_LABOR_COLUMN
     fill_financial_report(args.template, financial, rows, args.period_start, args.period_end, args.monthly_wages, args.monthly_fixed_cost)
-    write_tax_workbook(tax, args.invoice, args.template, rows, args.period_start, args.period_end, args.monthly_wages, args.monthly_fixed_cost, args.levy_rate)
+    write_tax_workbook(tax, args.invoice, args.template, rows, args.period_start, args.period_end, args.monthly_wages, args.monthly_fixed_cost, args.levy_rate, default_vat_column)
     print(f"created: {financial}")
     print(f"created: {tax}")
 

@@ -1,4 +1,4 @@
 interface:
   display_name: "E-Tax"
-  short_description: "小规模纳税人电子税务局财务报表和增值税申报草稿生成"
-  default_prompt: "根据发票记录和模板生成小规模纳税人电子税务局财务报表与增值税申报草稿"
+  short_description: "鐢靛瓙绋庡姟灞�灏忚妯＄撼绋庝汉鏈湴璐㈡姤涓庡鍊肩◣鐢虫姤鑽夌ǹ鍔╂墜"
+  default_prompt: "Use $e-tax to generate Chinese small-scale taxpayer financial statement and VAT return drafts from invoice exports."

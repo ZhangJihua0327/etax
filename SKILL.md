@@ -13,6 +13,7 @@ Create reviewable drafts for Chinese electronic tax bureau filings from local in
 - Verify current tax policy from official tax authority or finance ministry sources before relying on thresholds, form lines, or exemptions.
 - Preserve the source template layout when filling financial statements.
 - Surface assumptions explicitly, especially cash collection, unpaid expenses, opening balances, non-invoice income, income tax, and other receivables/payables.
+- In a live electronic tax bureau page, read the visible row label and column label before changing any amount. Do not rely on row position alone.
 
 ## Workflow
 
@@ -34,8 +35,19 @@ Create reviewable drafts for Chinese electronic tax bureau filings from local in
    - Financial statements balance.
    - No Excel formula errors.
    - VAT draft line recommendations match current policy and taxpayer type.
+   - VAT sales are classified into the correct main-form column. For 2026 rules, `货物及劳务` means goods plus processing/repair/replacement services; ordinary services, construction services, leasing, pump service, intangibles and real estate belong in `服务、不动产和无形资产`.
    - For the standard form, verify the relationships `9=10+11+12`, `17=18+19`, `20=15-16`, and `22=20-21`.
 7. Report generated files and key assumptions.
+
+## Live Form Review
+
+When helping with an already-open electronic tax bureau page:
+
+- Use the current page as the source of truth for field labels and auto-populated values.
+- If the page warns that an应税服务 taxpayer has values in `货物及劳务-本期数`, review invoice item names and tax classification before changing amounts.
+- For a small-scale individual industrial and commercial household under the quarterly threshold, the common standard-form draft is: line 9 and line 11 for exempt/under-threshold sales, line 17 and line 19 for the related exemption amount, line 20/22 and additional-tax lines normally zero when no prepayment applies.
+- For Q1, `本年累计` normally equals `本期数`; for later quarters, calculate cumulative values from January 1 through period end.
+- Before any external-effect action such as `暂存`, `提交申报`, `签名`, or `缴税`, stop and require explicit user confirmation at action time.
 
 ## Script
 
@@ -49,6 +61,7 @@ python scripts\generate_small_taxpayer_q_report.py `
   --period-end 2026-03-31 `
   --monthly-wages 38000 `
   --monthly-fixed-cost 35000 `
+  --default-vat-column service `
   --output-dir .
 ```
 
