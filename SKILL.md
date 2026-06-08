@@ -21,16 +21,21 @@ Create reviewable drafts for Chinese electronic tax bureau filings from local in
    - Use the bundled quarterly template at `assets/templates/财务报表报送与信息采集（小企业会计准则）月季报.xls` unless the user supplies a newer template.
    - The bundled annual template is at `assets/templates/财务报表报送与信息采集（小企业会计准则）年报.xls`; the current generator does not yet fill annual reports.
 2. Inspect invoice fields and report templates before writing.
-3. Confirm period and costs:
+3. Identify the VAT form version shown by the electronic tax bureau:
+   - Standard `增值税及附加税费申报表（小规模纳税人适用）`.
+   - Jiangsu pilot `增值税及附加税费申报表（试行）`, used for selected taxpayers from 2026-06-01.
+   - Do not reuse standard-form line numbers when the taxpayer is assigned to the pilot form; remap against the live form and its official instructions.
+4. Confirm period and costs:
    - Quarter start/end.
    - Monthly wage expense.
    - Monthly fixed costs such as fuel.
-4. Generate drafts with `scripts/generate_small_taxpayer_q_report.py`.
-5. Validate:
+5. Generate drafts with `scripts/generate_small_taxpayer_q_report.py`.
+6. Validate:
    - Financial statements balance.
    - No Excel formula errors.
    - VAT draft line recommendations match current policy and taxpayer type.
-6. Report generated files and key assumptions.
+   - For the standard form, verify the relationships `9=10+11+12`, `17=18+19`, `20=15-16`, and `22=20-21`.
+7. Report generated files and key assumptions.
 
 ## Script
 
