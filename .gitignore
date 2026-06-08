@@ -38,3 +38,8 @@ temp/
 *.tmp
 *.bak
 *.log
+
+# Bundled blank tax bureau templates
+!assets/
+!assets/templates/
+!assets/templates/*.xls

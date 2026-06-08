@@ -18,7 +18,8 @@ Create reviewable drafts for Chinese electronic tax bureau filings from local in
 
 1. Locate inputs:
    - Invoice export, usually an `.xlsx` with sheets such as `发票基础信息`.
-   - Financial statement template, usually `财务报表报送与信息采集（小企业会计准则）月季报.xls`.
+   - Use the bundled quarterly template at `assets/templates/财务报表报送与信息采集（小企业会计准则）月季报.xls` unless the user supplies a newer template.
+   - The bundled annual template is at `assets/templates/财务报表报送与信息采集（小企业会计准则）年报.xls`; the current generator does not yet fill annual reports.
 2. Inspect invoice fields and report templates before writing.
 3. Confirm period and costs:
    - Quarter start/end.
@@ -38,7 +39,7 @@ Use the bundled script for the standard quarterly workflow:
 ```powershell
 python scripts\generate_small_taxpayer_q_report.py `
   --invoice "全量发票查询导出结果.xlsx" `
-  --template "template\财务报表报送与信息采集（小企业会计准则）月季报.xls" `
+  --template "assets\templates\财务报表报送与信息采集（小企业会计准则）月季报.xls" `
   --period-start 2026-01-01 `
   --period-end 2026-03-31 `
   --monthly-wages 38000 `
