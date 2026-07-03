@@ -51,19 +51,28 @@ When helping with an already-open electronic tax bureau page:
 
 ## Script
 
-Use the bundled script for the standard quarterly workflow:
+The skill ships one dispatcher plus two platform implementations under `scripts/`:
 
-```powershell
-python scripts\generate_small_taxpayer_q_report.py `
-  --invoice "全量发票查询导出结果.xlsx" `
-  --template "assets\templates\财务报表报送与信息采集（小企业会计准则）月季报.xls" `
-  --period-start 2026-01-01 `
-  --period-end 2026-03-31 `
-  --monthly-wages 38000 `
-  --monthly-fixed-cost 35000 `
-  --default-vat-column service `
+- `generate_small_taxpayer_q_report.py` — dispatcher; auto-selects the Windows or macOS/Linux implementation based on `sys.platform`.
+- `generate_small_taxpayer_q_report_win.py` — Windows implementation. Uses `win32com.client` to open the protected `.xls` template through Excel, so layout, merged cells and column widths stay intact.
+- `generate_small_taxpayer_q_report_mac.py` — macOS/Linux implementation. Uses `xlrd(formatting_info=True) + xlutils.copy + xlwt.easyxf` to preserve the template layout without Excel/COM. Requires `--opening-cash` because it also writes the balance-sheet money-on-hand figure.
+
+Common CLI:
+
+```bash
+python scripts/generate_small_taxpayer_q_report.py \
+  --invoice "全量发票查询导出结果.xlsx" \
+  --template "assets/templates/财务报表报送与信息采集（小企业会计准则）月季报.xls" \
+  --period-start 2026-04-01 \
+  --period-end 2026-06-30 \
+  --period-wages 60000 \
+  --period-fixed-cost 50000 \
+  --opening-cash 59729.50 \
+  --default-vat-column service \
   --output-dir .
 ```
+
+Pass `--period-wages` / `--period-fixed-cost` (period totals) instead of `--monthly-wages` / `--monthly-fixed-cost` when the user quotes a quarterly total; that avoids float drift such as `50000 / 3 * 3 = 50000.01`. `--opening-cash` is required on macOS (used for both the cash-flow opening balance and the balance-sheet money-on-hand line) and is ignored by the Windows implementation.
 
 The script creates:
 
